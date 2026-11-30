@@ -9,7 +9,10 @@
 ## Возможности
 
 **Hg Changes** — изменения ветки деревом по каталогам: у файла статус и `+N −M`, у каталога — сумма
-по вложенным и сколько в нём просмотрено.
+по вложенным и сколько в нём просмотрено. У неотслеживаемого файла `+N` — число его строк, розовым,
+чтобы не путать с подсчётом `hg diff`.
+
+![Hg Changes in the Uncommitted mode: changes grouped by directory, untracked files with a pink line count](.github/images/changes-uncommitted.png)
 
 - Пять режимов сравнения:
   - `Uncommitted` — незакоммиченное в рабочей копии;
@@ -48,6 +51,10 @@
   TODO — TODO-комментарии из изменённых файлов, включая несохранённые правки.
 - Переименование показано одной строкой со статусом `→`, а не парой «удалено + добавлено».
 
+![Hg Changes in the Merge mode with some files marked as reviewed and per-directory review counts](.github/images/changes-branch-review.png)
+
+![The plugin's diff tab opened from the Hg Changes tree](.github/images/diff-tab.png)
+
 **Hg File History** — полная история файла: ревизия, узел, дата, автор, сообщение. Окно следует за
 файлом в редакторе и за выбором в Hg Changes.
 
@@ -55,6 +62,8 @@
 - Несколько ревизий, выделенных `Ctrl`- или `Shift`-кликом, складываются в одно изменение: слева
   файл у первого родителя самой старой из выбранных, справа — на самой новой.
 - Содержимое ревизии можно извлечь во временную копию и открыть.
+
+![Hg File History for a file with the change of the selected revision in the diff tab](.github/images/file-history.png)
 
 **Hg Export** — скопировать открытые в редакторе файлы в папку с отметкой времени, сохраняя
 структуру каталогов проекта.
