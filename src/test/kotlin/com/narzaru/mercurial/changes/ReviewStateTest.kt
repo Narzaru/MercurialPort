@@ -1,5 +1,6 @@
 package com.narzaru.mercurial.changes
 
+import com.narzaru.mercurial.model.HgContentStat
 import com.narzaru.mercurial.model.HgFileItem
 import com.narzaru.mercurial.model.HgFileStatus
 import com.narzaru.mercurial.model.HgTodoItem
@@ -42,7 +43,8 @@ class ReviewStateTest {
         val content = mutableMapOf("notes.txt" to "c:first")
         fun recount() {
             state.suspend(listOf(state.key(file)))
-            state.learn(DiffStatsPlan.diffHashes(listOf(file), emptyMap(), ".", DiffStatsPlan.contentHashes(listOf(file.path)) { content[it] }))
+            val stats = DiffStatsPlan.contentStats(listOf(file.path)) { path -> content[path]?.let { HgContentStat(it, 1) } }
+            state.learn(DiffStatsPlan.diffHashes(listOf(file), emptyMap(), ".", stats))
         }
         loaded()
         recount()

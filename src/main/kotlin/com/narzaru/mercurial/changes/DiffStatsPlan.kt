@@ -1,6 +1,7 @@
 package com.narzaru.mercurial.changes
 
 import com.narzaru.mercurial.hg.HgPaths
+import com.narzaru.mercurial.model.HgContentStat
 import com.narzaru.mercurial.model.HgDiffStat
 import com.narzaru.mercurial.model.HgFileItem
 import com.narzaru.mercurial.model.HgFileStatus
@@ -18,29 +19,31 @@ object DiffStatsPlan {
     fun applyStats(
         files: List<HgFileItem>,
         stats: Map<DiffRange, Map<String, HgDiffStat>?>,
-        targetRev: String
-    ): List<HgFileItem> = files.map { counted(it, stats, targetRev) }
+        targetRev: String,
+        contentStats: Map<String, HgContentStat> = emptyMap()
+    ): List<HgFileItem> = files.map { counted(it, stats, targetRev, contentStats) }
 
     fun applyStatsToKeys(
         files: List<HgFileItem>,
         stats: Map<DiffRange, Map<String, HgDiffStat>?>,
         targetRev: String,
-        keys: Set<String>
+        keys: Set<String>,
+        contentStats: Map<String, HgContentStat> = emptyMap()
     ): List<HgFileItem> = files.map { item ->
-        if (HgPaths.key(item.path) in keys) counted(item, stats, targetRev) else item
+        if (HgPaths.key(item.path) in keys) counted(item, stats, targetRev, contentStats) else item
     }
 
     fun diffHashes(
         files: List<HgFileItem>,
         stats: Map<DiffRange, Map<String, HgDiffStat>?>,
         targetRev: String,
-        contentHashes: Map<String, String> = emptyMap()
+        contentStats: Map<String, HgContentStat> = emptyMap()
     ): Map<String, String> {
         val hashes = HashMap<String, String>()
         for (item in files) {
             val key = HgPaths.key(item.path)
             if (isHashedByContent(item)) {
-                contentHashes[key]?.let { hashes[key] = it }
+                contentStats[key]?.let { hashes[key] = it.hash }
                 continue
             }
             val byPath = stats[rangeOf(item, targetRev)] ?: continue
@@ -55,10 +58,10 @@ object DiffStatsPlan {
     fun contentHashedPaths(files: List<HgFileItem>): List<String> =
         files.filter { isHashedByContent(it) }.map { it.path }
 
-    fun contentHashes(paths: List<String>, hashOf: (String) -> String?): Map<String, String> {
-        val hashes = HashMap<String, String>()
-        for (path in paths) hashOf(path)?.let { hashes[HgPaths.key(path)] = it }
-        return hashes
+    fun contentStats(paths: List<String>, statOf: (String) -> HgContentStat?): Map<String, HgContentStat> {
+        val stats = HashMap<String, HgContentStat>()
+        for (path in paths) statOf(path)?.let { stats[HgPaths.key(path)] = it }
+        return stats
     }
 
     private fun statOf(item: HgFileItem, byPath: Map<String, HgDiffStat>): HgDiffStat? =
@@ -67,8 +70,10 @@ object DiffStatsPlan {
     private fun counted(
         item: HgFileItem,
         stats: Map<DiffRange, Map<String, HgDiffStat>?>,
-        targetRev: String
+        targetRev: String,
+        contentStats: Map<String, HgContentStat>
     ): HgFileItem {
+        if (isHashedByContent(item)) return countedByContent(item, contentStats[HgPaths.key(item.path)])
         val range = rangeOf(item, targetRev)
         if (range in stats && stats[range] == null) return item
         val stat = statOf(item, stats[range].orEmpty())
@@ -77,8 +82,14 @@ object DiffStatsPlan {
             status = if (unchanged) HgFileStatus.UNCHANGED else statusOf(item),
             isUnchanged = unchanged,
             added = stat?.added ?: 0,
-            removed = stat?.removed ?: 0
+            removed = stat?.removed ?: 0,
+            isCountedFromContent = false
         )
+    }
+
+    private fun countedByContent(item: HgFileItem, stat: HgContentStat?): HgFileItem {
+        val lines = stat?.lines
+        return item.copy(added = lines ?: 0, removed = 0, isCountedFromContent = lines != null)
     }
 
     private fun statusOf(item: HgFileItem): HgFileStatus =

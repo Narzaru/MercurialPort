@@ -3,6 +3,9 @@
 # Mercurial Port Changelog
 
 ## [Unreleased]
+### Added
+- Untracked files show `+N` with their line count, in pink to tell it apart from the `hg diff`
+  counts; directory and status bar totals include these lines.
 
 ## [1.2.1] - 2026-11-17
 ### Fixed

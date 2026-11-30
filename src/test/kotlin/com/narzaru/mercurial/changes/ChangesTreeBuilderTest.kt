@@ -96,6 +96,28 @@ class ChangesTreeBuilderTest {
     }
 
     @Test
+    fun `a directory sums up untracked lines along with the diff and tells them apart`() {
+        val untracked = HgFileItem(status = HgFileStatus.UNTRACKED, path = "a/y/new.txt", added = 5, isCountedFromContent = true)
+        val root = build(listOf(file("a/x/one.kt", added = 3, removed = 1), untracked))
+
+        val a = root.children.single().dir
+        assertEquals(8, a.added)
+        assertEquals(5, a.contentAdded)
+        assertFalse(a.isAddedFromContent)
+        val y = root.children.single().children.map { it.dir }.single { it.name == "y" }
+        assertEquals(5, y.added)
+        assertTrue(y.isAddedFromContent)
+    }
+
+    @Test
+    fun `a directory without added lines is not marked as counted from content`() {
+        val empty = HgFileItem(status = HgFileStatus.UNTRACKED, path = "a/empty.txt", isCountedFromContent = true)
+        val root = build(listOf(empty, file("a/one.kt", removed = 2)))
+
+        assertFalse(root.children.single().dir.isAddedFromContent)
+    }
+
+    @Test
     fun `a directory counts the reviewed files`() {
         val root = build(
             listOf(file("src/a.kt"), file("src/b.kt")),

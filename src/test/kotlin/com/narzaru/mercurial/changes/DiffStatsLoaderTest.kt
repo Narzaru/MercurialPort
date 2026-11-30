@@ -1,6 +1,7 @@
 package com.narzaru.mercurial.changes
 
 import com.narzaru.mercurial.hg.HgBytesResult
+import com.narzaru.mercurial.model.HgContentStat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -20,8 +21,8 @@ class DiffStatsLoaderTest {
 
     private val warnings = ArrayList<String>()
 
-    private fun loader(hg: FakeHg, hashes: Map<String, String> = emptyMap()) =
-        DiffStatsLoader(hg, ParallelJobs(SameThreadLauncher), { hashes[it] }, { warnings.add(it) })
+    private fun loader(hg: FakeHg, contentStats: Map<String, HgContentStat> = emptyMap()) =
+        DiffStatsLoader(hg, ParallelJobs(SameThreadLauncher), { contentStats[it] }, { warnings.add(it) })
 
     private fun diff(base: String, head: String = "", vararg paths: String) =
         DiffStatsPlan.arguments(DiffRange(base, head), paths.toList(), false)
@@ -88,11 +89,11 @@ class DiffStatsLoaderTest {
     }
 
     @Test
-    fun `content hashes skip files that cannot be read`() {
-        val hashes = loader(FakeHg(emptyMap()), mapOf("new/a.txt" to "c:1"))
-            .contentHashes(listOf("new/a.txt", "new/gone.txt"))
+    fun `content stats skip files that cannot be read`() {
+        val stats = loader(FakeHg(emptyMap()), mapOf("new/a.txt" to HgContentStat("c:1", 3)))
+            .contentStats(listOf("new/a.txt", "new/gone.txt"))
 
-        assertEquals(mapOf("new/a.txt" to "c:1"), hashes)
+        assertEquals(mapOf("new/a.txt" to HgContentStat("c:1", 3)), stats)
     }
 
     private fun ok(stdout: String) = HgBytesResult(0, stdout.toByteArray(Charsets.UTF_8), "")

@@ -71,6 +71,18 @@ class StatusTextFormatterTest {
     }
 
     @Test
+    fun `the summary counts the lines of untracked files as added`() {
+        val files = listOf(
+            HgFileItem(status = HgFileStatus.MODIFIED, path = "a.kt", added = 3, removed = 1),
+            HgFileItem(status = HgFileStatus.UNTRACKED, path = "new.txt", added = 10, isCountedFromContent = true)
+        )
+
+        val text = StatusTextFormatter.summary(files, reviewed = 0, statsPending = false)
+
+        assertEquals("2 files  +13  −1  ·  0/2 reviewed", text)
+    }
+
+    @Test
     fun `while the statistics are counted a mark is shown instead of numbers`() {
         val files = listOf(HgFileItem(status = HgFileStatus.MODIFIED, path = "a.kt"))
 

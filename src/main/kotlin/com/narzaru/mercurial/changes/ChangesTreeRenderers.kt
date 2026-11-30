@@ -38,13 +38,14 @@ class StatsCellRenderer(private val nodeAt: (Int) -> DefaultMutableTreeNode?) : 
         val background = if (isSelected) table.selectionBackground else table.background
         label.background = background
         holder.background = background
-        val (added, removed) = when (val payload = nodeAt(row)?.userObject) {
-            is FileNode -> payload.item.added to payload.item.removed
-            is DirNode -> payload.added to payload.removed
-            else -> 0 to 0
+        val (added, removed, fromContent) = when (val payload = nodeAt(row)?.userObject) {
+            is FileNode -> Triple(payload.item.added, payload.item.removed, payload.item.isCountedFromContent)
+            is DirNode -> Triple(payload.added, payload.removed, payload.isAddedFromContent)
+            else -> Triple(0, 0, false)
         }
         if (added > 0) {
-            label.append("+$added ", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, ADDED_COLOR))
+            val color = if (fromContent) CONTENT_LINES_COLOR else ADDED_COLOR
+            label.append("+$added ", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, color))
         }
         if (removed > 0) {
             label.append("−$removed", SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, REMOVED_COLOR))
@@ -55,6 +56,7 @@ class StatsCellRenderer(private val nodeAt: (Int) -> DefaultMutableTreeNode?) : 
     private companion object {
         val ADDED_COLOR = JBColor(Color(40, 130, 70), Color(98, 181, 118))
         val REMOVED_COLOR = JBColor(Color(180, 70, 70), Color(220, 110, 110))
+        val CONTENT_LINES_COLOR = JBColor(Color(0xC2185B), Color(0xF48FB1))
     }
 }
 

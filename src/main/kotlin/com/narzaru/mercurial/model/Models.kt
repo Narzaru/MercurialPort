@@ -141,6 +141,7 @@ data class HgFileItem(
     val isUnchanged: Boolean = false,
     val added: Int = 0,
     val removed: Int = 0,
+    val isCountedFromContent: Boolean = false,
     val copiedFrom: String = "",
 
     val baseRev: String = "",
@@ -166,6 +167,8 @@ data class HgTodoItem(
 }
 
 data class HgDiffStat(val added: Int, val removed: Int, val hash: String = "")
+
+data class HgContentStat(val hash: String, val lines: Int?)
 
 data class HgHistoryItem(
     val revision: String,

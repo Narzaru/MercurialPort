@@ -9,8 +9,11 @@ class DirNode(var name: String) {
     var fileCount: Int = 0
     var added: Int = 0
     var removed: Int = 0
+    var contentAdded: Int = 0
     var reviewedCount: Int = 0
     var allReviewed: Boolean = false
+
+    val isAddedFromContent: Boolean get() = added > 0 && contentAdded == added
 
     override fun toString() = name
 }
@@ -117,6 +120,7 @@ object ChangesTreeBuilder {
         dir.fileCount = 0
         dir.added = 0
         dir.removed = 0
+        dir.contentAdded = 0
         dir.reviewedCount = 0
         dir.allReviewed = unreviewed.allReviewed(path)
 
@@ -127,12 +131,14 @@ object ChangesTreeBuilder {
                     dir.fileCount++
                     dir.added += payload.item.added
                     dir.removed += payload.item.removed
+                    if (payload.item.isCountedFromContent) dir.contentAdded += payload.item.added
                     if (payload.item.isUnchanged || isReviewed(payload.item)) dir.reviewedCount++
                 }
                 is DirNode -> aggregate(child, childPath(path, payload.name), isReviewed, unreviewed)?.let {
                     dir.fileCount += it.fileCount
                     dir.added += it.added
                     dir.removed += it.removed
+                    dir.contentAdded += it.contentAdded
                     dir.reviewedCount += it.reviewedCount
                 }
             }

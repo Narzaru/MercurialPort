@@ -63,7 +63,8 @@
 - ревью-отметки — `ReviewState` (ключ: ветка + путь + хэш диффа, отложенные отметки до прихода
   хэша), `ReviewMarks` (хранение по веткам с LRU, за интерфейсом `ReviewMarksStore`, который
   реализует `ChangesSettings`), `DiffStatsPlan.diffHashes`; неотслеживаемый файл (`?`) в `hg diff`
-  не попадает, его хэш — хэш содержимого с диска (`HgContentHash`, префикс `c:`, выбор файлов —
+  не попадает, его хэш — хэш содержимого с диска, а `+N` — число строк, посчитанные за одно чтение
+  (`HgContentHash` → `HgContentStat`, префикс `c:`, признак `HgFileItem.isCountedFromContent`, выбор файлов —
   `DiffStatsPlan.isHashedByContent`, частичный пересчёт без запуска `hg` — `PartialStatsPlan`);
 - состояние окна изменений — `PathFilter`, `ChangesSettings`, `StatusTextFormatter`, `BranchScope`,
   `BranchRevisions`, revset выбранных ревизий — `SelectionRevsets`, отказ от слишком больших веток

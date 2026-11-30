@@ -1,5 +1,6 @@
 package com.narzaru.mercurial.changes
 
+import com.narzaru.mercurial.model.HgContentStat
 import com.narzaru.mercurial.model.HgDiffStat
 import com.narzaru.mercurial.model.HgFileItem
 import com.narzaru.mercurial.model.HgFileStatus
@@ -321,12 +322,12 @@ class DiffStatsPlanTest {
     }
 
     @Test
-    fun `content hashes are keyed like diff hashes and skip unreadable files`() {
-        val hashes = DiffStatsPlan.contentHashes(listOf("Src\\B.kt", "gone.kt")) { path ->
-            if (path == "gone.kt") null else "c:$path"
+    fun `content stats are keyed like diff hashes and skip unreadable files`() {
+        val stats = DiffStatsPlan.contentStats(listOf("Src\\B.kt", "gone.kt")) { path ->
+            if (path == "gone.kt") null else HgContentStat("c:$path", 2)
         }
 
-        assertEquals(mapOf("src/b.kt" to "c:Src\\B.kt"), hashes)
+        assertEquals(mapOf("src/b.kt" to HgContentStat("c:Src\\B.kt", 2)), stats)
     }
 
     @Test
@@ -334,10 +335,104 @@ class DiffStatsPlanTest {
         val stats = mapOf(DiffRange("42", "") to mapOf("a.kt" to HgDiffStat(1, 0, "h1")))
 
         val hashes = DiffStatsPlan.diffHashes(
-            listOf(item("a.kt"), untracked("b.kt")), stats, "42", mapOf("b.kt" to "c:1")
+            listOf(item("a.kt"), untracked("b.kt")), stats, "42", mapOf("b.kt" to HgContentStat("c:1", 4))
         )
 
         assertEquals(mapOf("a.kt" to "h1", "b.kt" to "c:1"), hashes)
+    }
+
+    @Test
+    fun `a binary untracked file is still hashed by content`() {
+        val hashes = DiffStatsPlan.diffHashes(
+            listOf(untracked("logo.png")), emptyMap(), "42", mapOf("logo.png" to HgContentStat("c:1", null))
+        )
+
+        assertEquals(mapOf("logo.png" to "c:1"), hashes)
+    }
+
+    @Test
+    fun `an untracked file shows its lines as added and is marked as counted from content`() {
+        val stats = mapOf(DiffRange("42", "") to mapOf("a.kt" to HgDiffStat(3, 1)))
+
+        val counted = DiffStatsPlan.applyStats(
+            listOf(item("a.kt"), untracked("b.kt")), stats, "42", mapOf("b.kt" to HgContentStat("c:1", 12))
+        )
+
+        assertEquals(listOf(3, 12), counted.map { it.added })
+        assertEquals(listOf(1, 0), counted.map { it.removed })
+        assertEquals(listOf(false, true), counted.map { it.isCountedFromContent })
+        assertEquals(HgFileStatus.UNTRACKED, counted[1].status)
+        assertFalse(counted[1].isUnchanged)
+    }
+
+    @Test
+    fun `an empty untracked file counts no lines but is still counted from content`() {
+        val counted = DiffStatsPlan.applyStats(
+            listOf(untracked("empty.txt")), emptyMap(), "42", mapOf("empty.txt" to HgContentStat("c:1", 0))
+        ).single()
+
+        assertEquals(0, counted.added)
+        assertTrue(counted.isCountedFromContent)
+    }
+
+    @Test
+    fun `a binary untracked file shows no count`() {
+        val files = listOf(untracked("logo.png").copy(added = 5, isCountedFromContent = true))
+
+        val counted = DiffStatsPlan.applyStats(
+            files, emptyMap(), "42", mapOf("logo.png" to HgContentStat("c:1", null))
+        ).single()
+
+        assertEquals(0, counted.added)
+        assertFalse(counted.isCountedFromContent)
+    }
+
+    @Test
+    fun `an untracked file that could not be read shows no count`() {
+        val files = listOf(untracked("gone.txt").copy(added = 5, isCountedFromContent = true))
+
+        val counted = DiffStatsPlan.applyStats(files, emptyMap(), "42").single()
+
+        assertEquals(0, counted.added)
+        assertFalse(counted.isCountedFromContent)
+    }
+
+    @Test
+    fun `an untracked file is counted from content even when the diff failed`() {
+        val counted = DiffStatsPlan.applyStats(
+            listOf(untracked("b.kt")), mapOf(DiffRange("42", "") to null), "42", mapOf("b.kt" to HgContentStat("c:1", 3))
+        ).single()
+
+        assertEquals(3, counted.added)
+        assertTrue(counted.isCountedFromContent)
+    }
+
+    @Test
+    fun `an untracked file of a committed range is not counted from content`() {
+        val stats = mapOf(DiffRange("7", "9") to mapOf("b.kt" to HgDiffStat(2, 0)))
+
+        val counted = DiffStatsPlan.applyStats(
+            listOf(untracked("b.kt", head = "9").copy(baseRev = "7")), stats, "42", mapOf("b.kt" to HgContentStat("c:1", 30))
+        ).single()
+
+        assertEquals(2, counted.added)
+        assertFalse(counted.isCountedFromContent)
+    }
+
+    @Test
+    fun `an untracked file recounted alone takes its new line count`() {
+        val files = listOf(
+            item("a.kt").copy(added = 1, removed = 1),
+            untracked("Src\\B.kt").copy(added = 4, isCountedFromContent = true)
+        )
+
+        val counted = DiffStatsPlan.applyStatsToKeys(
+            files, emptyMap(), "42", setOf("src/b.kt"), mapOf("src/b.kt" to HgContentStat("c:2", 9))
+        )
+
+        assertEquals(files[0], counted[0])
+        assertEquals(9, counted[1].added)
+        assertTrue(counted[1].isCountedFromContent)
     }
 
     @Test
@@ -349,7 +444,9 @@ class DiffStatsPlanTest {
 
     @Test
     fun `an untracked file is hashed by content even when the diff failed`() {
-        val hashes = DiffStatsPlan.diffHashes(listOf(item("a.kt"), untracked("b.kt")), emptyMap(), "42", mapOf("b.kt" to "c:1"))
+        val hashes = DiffStatsPlan.diffHashes(
+            listOf(item("a.kt"), untracked("b.kt")), emptyMap(), "42", mapOf("b.kt" to HgContentStat("c:1", 1))
+        )
 
         assertEquals(mapOf("b.kt" to "c:1"), hashes)
     }

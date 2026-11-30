@@ -4,6 +4,7 @@ import com.narzaru.mercurial.hg.HgBytesResult
 import com.narzaru.mercurial.hg.HgCommandRunner
 import com.narzaru.mercurial.hg.HgDiffStatParser
 import com.narzaru.mercurial.hg.HgFailure
+import com.narzaru.mercurial.model.HgContentStat
 import com.narzaru.mercurial.model.HgDiffStat
 
 fun interface HgDiffCommands {
@@ -19,7 +20,7 @@ fun interface HgDiffCommands {
 class DiffStatsLoader(
     private val commands: HgDiffCommands,
     private val jobs: ParallelJobs,
-    private val hashOf: (String) -> String?,
+    private val contentStatOf: (String) -> HgContentStat?,
     private val warn: (String) -> Unit
 ) {
 
@@ -43,5 +44,6 @@ class DiffStatsLoader(
         return null
     }
 
-    fun contentHashes(paths: List<String>): Map<String, String> = DiffStatsPlan.contentHashes(paths, hashOf)
+    fun contentStats(paths: List<String>): Map<String, HgContentStat> =
+        DiffStatsPlan.contentStats(paths, contentStatOf)
 }

@@ -13,6 +13,7 @@ import com.narzaru.mercurial.hg.HgSettingsConfigurable
 import com.narzaru.mercurial.history.HgFileHistoryService
 import com.narzaru.mercurial.model.ChangesetsEngine
 import com.narzaru.mercurial.model.HgChangeRow
+import com.narzaru.mercurial.model.HgContentStat
 import com.narzaru.mercurial.model.HgDiffStat
 import com.narzaru.mercurial.model.HgDisplayMode
 import com.narzaru.mercurial.model.HgFileItem
@@ -984,14 +985,14 @@ class HgChangesPanel(private val project: Project) : JPanel(BorderLayout()), Dis
                 val stats = trace.timed("diff stats") {
                     loader.countAll(targetRev, load.ranges, load.paths, ignoreEolChanges)
                 }
-                val contentHashes = trace.timed("content hashes") { loader.contentHashes(contentPaths) }
+                val contentStats = trace.timed("content stats") { loader.contentStats(contentPaths) }
                 onEdt {
                     if (!statsScheduler.finishLoad(load)) return@onEdt
                     trace.timed("apply stats") {
-                        val counted = DiffStatsPlan.applyStats(sourceFiles, stats, targetRev)
+                        val counted = DiffStatsPlan.applyStats(sourceFiles, stats, targetRev, contentStats)
                         sourceFiles.clear()
                         sourceFiles.addAll(counted)
-                        review.learn(DiffStatsPlan.diffHashes(counted, stats, targetRev, contentHashes))
+                        review.learn(DiffStatsPlan.diffHashes(counted, stats, targetRev, contentStats))
                         publishStatuses()
                     }
                     if (listMode == HgListMode.FILES) {
@@ -1079,7 +1080,7 @@ class HgChangesPanel(private val project: Project) : JPanel(BorderLayout()), Dis
 
         ApplicationManager.getApplication().executeOnPooledThread {
             var byPath: Map<String, HgDiffStat>? = null
-            var contentHashes: Map<String, String> = emptyMap()
+            var contentStats: Map<String, HgContentStat> = emptyMap()
             try {
                 val loader = diffStatsLoader(HgCommandRunner(repoRoot), repoRoot)
                 byPath = if (action.needsDiff) {
@@ -1087,18 +1088,15 @@ class HgChangesPanel(private val project: Project) : JPanel(BorderLayout()), Dis
                 } else {
                     emptyMap()
                 }
-                contentHashes = loader.contentHashes(action.contentPaths)
+                contentStats = loader.contentStats(action.contentPaths)
             } finally {
                 val stats = byPath
-                val hashes = contentHashes
+                val counted = contentStats
                 onEdt {
                     val outcome = statsScheduler.finishPartial(run, refreshId)
                     if (outcome == PartialStatsOutcome.SUPERSEDED) return@onEdt
-                    val current = outcome == PartialStatsOutcome.CURRENT
-                    if (stats != null && current) {
-                        applyPartialStats(mapOf(action.range to stats), hashes, targetRev, action.keys)
-                    } else if (current && review.learn(hashes)) {
-                        renderReviewMarks()
+                    if (outcome == PartialStatsOutcome.CURRENT) {
+                        applyPartialStats(mapOf(action.range to stats), counted, targetRev, action.keys)
                     }
                     flushPendingStatsKeys()
                 }
@@ -1114,14 +1112,14 @@ class HgChangesPanel(private val project: Project) : JPanel(BorderLayout()), Dis
     )
 
     private fun applyPartialStats(
-        stats: Map<DiffRange, Map<String, HgDiffStat>>,
-        contentHashes: Map<String, String>,
+        stats: Map<DiffRange, Map<String, HgDiffStat>?>,
+        contentStats: Map<String, HgContentStat>,
         targetRev: String,
         keys: Set<String>
     ) {
-        val counted = DiffStatsPlan.applyStatsToKeys(sourceFiles, stats, targetRev, keys)
+        val counted = DiffStatsPlan.applyStatsToKeys(sourceFiles, stats, targetRev, keys, contentStats)
         val recountedFiles = counted.filter { review.key(it) in keys }
-        val marksMoved = review.learn(DiffStatsPlan.diffHashes(recountedFiles, stats, targetRev, contentHashes))
+        val marksMoved = review.learn(DiffStatsPlan.diffHashes(recountedFiles, stats, targetRev, contentStats))
         val recounted = counted.filterIndexed { index, item -> item != sourceFiles[index] }
         if (recounted.isEmpty()) {
             if (marksMoved) renderReviewMarks()
